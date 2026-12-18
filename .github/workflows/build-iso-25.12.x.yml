@@ -17,6 +17,10 @@ on:
           - 25.12.0
           - 25.12.1
           - 25.12.2
+      custom_router_ip:
+        description: "请设置路由器的管理地址(仅对多网口路由器有效) 格式:192.168.x.1 或 10.x.x.1"
+        required: true
+        default: "192.168.100.1"
       profile:
         description: '选择软件包空间大小'
         required: true
@@ -68,7 +72,14 @@ jobs:
 
       - name: Set executable permissions
         run: chmod +x ${{ github.workspace }}/x86-64/build25.sh
-      
+
+      - name: Save Custom Router IP into OpenWrt files
+        run: |
+          mkdir -p "${{ github.workspace }}/custom"
+          echo "${{ github.event.inputs.custom_router_ip }}" > "${{ github.workspace }}/custom/custom_router_ip.txt"
+          echo "您设置的路由器管理地址是:${{ github.event.inputs.custom_router_ip }}"
+          # 构建时该目录映射到固件 /etc/config/，开机脚本 99-custom.sh 读取 custom_router_ip.txt 设置 LAN IP（仅多网口生效）
+
       - name: Validate PPPoE Inputs
         run: |
           if [[ "${{ github.event.inputs.enable_pppoe }}" == "yes" ]]; then
@@ -158,6 +169,17 @@ jobs:
           firmware_file=$(ls *squashfs-combined-efi.img.gz)
           cd img-installer
           bash autobuild/autobuild.sh "../$firmware_file"
+
+      - name: 📝 追加路由器后台信息到 Release 说明
+        run: |
+          cat >> "${{ github.workspace }}/img-installer/autobuild/info.md" <<EOF
+
+          ## 📡 路由器后台信息
+          - 🏠 **后台地址**: ${{ github.event.inputs.custom_router_ip }}
+          - 👤 **用户名**: root
+          - 🔑 **密码**: 无
+          > 后台地址仅对多网口设备生效；单网口设备为 DHCP 自动获取 IP。
+          EOF
 
       - name: 🚀 上传 ISO 到 Release
         uses: softprops/action-gh-release@v3
